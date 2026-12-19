@@ -1,5 +1,5 @@
 /**
- * 画面名: ダッシュボード一覧画面
+ * 画面名: 商談ダッシュボード・一覧画面
  * ファイルパス: app/page.tsx
  * 役割: 商談一覧の表示・検索・絞り込み、新規登録・詳細/更新画面への遷移
  */
@@ -370,7 +370,7 @@ function DashboardContent() {
                 }}
             >
                 <div>
-                    <h1 style={{ margin: '0 0 4px 0', fontSize: '22px' }}>商談ダッシュボード</h1>
+                    <h1 style={{ margin: '0 0 4px 0', fontSize: '22px' }}>商談ダッシュボード・一覧</h1>
                     <div style={{ fontSize: '13px', color: '#4b5563' }}>
                         ログイン中: <strong>{currentUser?.employeeName}</strong>（{currentUser?.employeeCode}）
                     </div>
