@@ -1,15 +1,15 @@
 /**
  * 画面名: ログイン画面
  * ファイルパス: app/login/page.tsx
- * 役割: ユーザー認証（ログインフォーム入力および認証処理・画面遷移）
+ * 役割: ユーザー認証（ログインフォーム入力・認証API呼び出し・画面遷移）
  */
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 /**
- * パスワード表示状態に応じて目のアイコン（表示／非表示切替用SVG）を描画するコンポーネント。
+ * パスワードの表示状態に応じた目のアイコンを描画する。
  */
 function EyeIcon({ visible }: { visible: boolean }) {
     if (visible) {
@@ -51,9 +51,6 @@ function EyeIcon({ visible }: { visible: boolean }) {
     );
 }
 
-/**
- * ログインフォームの表示、入力値の状態管理、および認証APIへの送信と画面遷移を行うページコンポーネント。
- */
 export default function LoginPage() {
     const router = useRouter();
 
@@ -63,68 +60,13 @@ export default function LoginPage() {
     const [errorMsg, setErrorMsg] = useState('');
     const [submitting, setSubmitting] = useState(false);
 
-    const employeeCodeRef = useRef<HTMLInputElement | null>(null);
-    const passwordRef = useRef<HTMLInputElement | null>(null);
-
-    /**
-     * ログインフォームの入力値・表示切替・エラー・送信中状態を初期状態へリセットする関数。
-     */
-    const clearLoginForm = useCallback(() => {
-        setEmployeeCode('');
-        setPassword('');
-        setShowPassword(false);
-        setErrorMsg('');
-        setSubmitting(false);
-
-        if (employeeCodeRef.current) {
-            employeeCodeRef.current.value = '';
-        }
-        if (passwordRef.current) {
-            passwordRef.current.value = '';
-        }
-    }, []);
-
-    useEffect(() => {
-        const timer = window.setTimeout(() => {
-            clearLoginForm();
-        }, 0);
-
-        /**
-         * ブラウザの戻る操作やbfcacheからの復元時にフォーム状態をクリアするイベントハンドラ。
-         */
-        const handlePageShow = () => {
-            clearLoginForm();
-        };
-
-        /**
-         * ページが再表示（visible）された際にフォーム状態をクリアするイベントハンドラ。
-         */
-        const handleVisibilityChange = () => {
-            if (document.visibilityState === 'visible') {
-                clearLoginForm();
-            }
-        };
-
-        window.addEventListener('pageshow', handlePageShow);
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-
-        return () => {
-            window.clearTimeout(timer);
-            window.removeEventListener('pageshow', handlePageShow);
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-        };
-    }, [clearLoginForm]);
-
-    /**
-     * フォーム送信時に認証API（/api/auth/login）を呼び出し、成功時はトップ画面へ遷移するイベントハンドラ。
-     */
     const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
+        e.preventDefault(); // ブラウザ標準のフォーム送信（ページ再読み込み）を抑止
         setErrorMsg('');
         setSubmitting(true);
 
         try {
-            const res = await fetch('/api/auth/login', {
+            const response = await fetch('/api/auth/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -133,19 +75,21 @@ export default function LoginPage() {
                 }),
             });
 
-            const data = await res.json();
-            if (!res.ok) {
-                setErrorMsg(data.error || '社員コードまたはパスワードが正しくありません。');
+            const authResult = await response.json();
+            if (!response.ok) {
+                setErrorMsg(authResult.error || '社員コードまたはパスワードが正しくありません。');
                 setPassword('');
-                setSubmitting(false);
                 return;
             }
 
-            clearLoginForm();
-            router.replace('/');
-            router.refresh();
+            setEmployeeCode('');
+            setPassword('');
+            setShowPassword(false);
+            router.replace('/');        // ログイン画面が履歴に残らないよう置換遷移
+            router.refresh();           // Cookie反映後のサーバー状態を再取得
         } catch {
             setErrorMsg('ログイン処理中にエラーが発生しました。');
+        } finally {
             setSubmitting(false);
         }
     };
@@ -193,7 +137,6 @@ export default function LoginPage() {
                             社員コード
                         </label>
                         <input
-                            ref={employeeCodeRef}
                             id="employeeCode"
                             type="text"
                             value={employeeCode}
@@ -221,12 +164,12 @@ export default function LoginPage() {
                         </label>
                         <div style={{ position: 'relative' }}>
                             <input
-                                ref={passwordRef}
                                 id="password"
                                 type={showPassword ? 'text' : 'password'}
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 required
+                                // 既存パスワードの自動入力を抑止する意図だが、ブラウザや拡張機能の挙動は環境差がある
                                 autoComplete="new-password"
                                 style={{
                                     width: '100%',
@@ -263,7 +206,7 @@ export default function LoginPage() {
                     </div>
 
                     {errorMsg && (
-                        <p style={{ margin: 0, fontSize: '13px', color: '#dc2626', fontWeight: 'bold' }}>
+                        <p role="alert" style={{ margin: 0, fontSize: '13px', color: '#dc2626', fontWeight: 'bold' }}>
                             {errorMsg}
                         </p>
                     )}
@@ -281,6 +224,7 @@ export default function LoginPage() {
                             fontSize: '14px',
                             fontWeight: 'bold',
                             cursor: submitting ? 'not-allowed' : 'pointer',
+                            opacity: submitting ? 0.7 : 1,
                         }}
                     >
                         {submitting ? 'ログイン中...' : 'ログイン'}
