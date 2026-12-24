@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
         const supabaseAdmin = getSupabaseAdmin();
 
         const body = (await req.json()) as Record<string, unknown>;
-        const employeeCode = normalizeCode(body.employeeCode ?? body.employee_code);
+        const employeeCode = normalizeCode(body.employeeCode);
         const password = typeof body.password === 'string' ? body.password : '';
 
         if (!EMPLOYEE_CODE_REGEX.test(employeeCode)) {
