@@ -36,7 +36,7 @@ const DELETED_EMPLOYEE_FILTER_VALUE = '__deleted__';
 interface CurrentUser {
     employeeCode: string;
     employeeName: string;
-    positionCode: string | null;
+    positionCode: string;
     isAdmin: boolean;
 }
 

@@ -12,7 +12,7 @@ import Link from 'next/link';
 interface CurrentUser {
     employeeCode: string;
     employeeName: string;
-    positionCode: string | null;
+    positionCode: string;
     isAdmin: boolean;
 }
 

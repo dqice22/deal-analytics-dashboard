@@ -33,7 +33,7 @@ function getSupabaseClient(): SupabaseClient {
 interface CurrentUser {
     employeeCode: string;
     employeeName: string;
-    positionCode: string | null;
+    positionCode: string;
     isAdmin: boolean;
 }
 

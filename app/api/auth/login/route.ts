@@ -112,7 +112,7 @@ export async function POST(req: NextRequest) {
         const payload = {
             employeeCode: normalizedEmployeeCode,
             employeeName: String(employee.employee_name ?? '').trim(),
-            positionCode: normalizedPositionCode || null,
+            positionCode: normalizedPositionCode,
             isAdmin: Boolean(employee.is_admin),
         };
 
