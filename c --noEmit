@@ -1,0 +1,74 @@
+warning: in the working copy of 'app/deals/new/page.tsx', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/app/admin/employees/page.tsx b/app/admin/employees/page.tsx[m
+[1mindex 4e01c11..f54584f 100644[m
+[1m--- a/app/admin/employees/page.tsx[m
+[1m+++ b/app/admin/employees/page.tsx[m
+[36m@@ -409,9 +409,10 @@[m [mexport default function AdminEmployeesPage() {[m
+ [m
+             const enrichedEmployees: EmployeeRow[] = rawEmployees.map((emp) => ({[m
+                 ...emp,[m
+[31m-                position_name: positionMap.get(emp.position_code) ?? '未設定',[m
+[32m+[m[32m                position_name: positionMap.get(emp.position_code) ?? emp.position_code,[m
+             }));[m
+ [m
+[32m+[m
+             setEmployees(enrichedEmployees);[m
+             setDeletedEmployeeCodes(rawDeletedCodes);[m
+         } catch {[m
+[36m@@ -1012,7 +1013,7 @@[m [mexport default function AdminEmployeesPage() {[m
+ [m
+                                         <td style={{ padding: '10px 12px' }}>[m
+                                             {isEditing[m
+[31m-                                                ? positions.find((p) => p.position_code === editPositionCode)?.position_name ?? '未設定'[m
+[32m+[m[32m                                                ? positions.find((p) => p.position_code === editPositionCode)?.position_name ?? editPositionCode[m
+                                                 : emp.position_name}[m
+                                         </td>[m
+ [m
+[1mdiff --git a/app/api/auth/me/route.ts b/app/api/auth/me/route.ts[m
+[1mindex 6659793..b2f72ee 100644[m
+[1m--- a/app/api/auth/me/route.ts[m
+[1m+++ b/app/api/auth/me/route.ts[m
+[36m@@ -49,7 +49,7 @@[m [mexport async function GET() {[m
+                 user: {[m
+                     employeeCode,[m
+                     employeeName,[m
+[31m-                    positionCode: positionCode || null,[m
+[32m+[m[32m                    positionCode: positionCode,[m
+                     isAdmin: Boolean(payload.isAdmin),[m
+                 },[m
+             },[m
+[1mdiff --git a/app/deals/[id]/page.tsx b/app/deals/[id]/page.tsx[m
+[1mindex 5533b55..0a2fbf7 100644[m
+[1m--- a/app/deals/[id]/page.tsx[m
+[1m+++ b/app/deals/[id]/page.tsx[m
+[36m@@ -40,7 +40,7 @@[m [mconst VALID_RISK_LEVELS = ['高', '中', '低'] as const;[m
+ interface CurrentUser {[m
+     employeeCode: string;[m
+     employeeName: string;[m
+[31m-    positionCode: string | null;[m
+[32m+[m[32m    positionCode: string;[m
+     isAdmin: boolean;[m
+ }[m
+ [m
+[1mdiff --git a/app/deals/new/page.tsx b/app/deals/new/page.tsx[m
+[1mindex 6d222ee..c8ef66e 100644[m
+[1m--- a/app/deals/new/page.tsx[m
+[1m+++ b/app/deals/new/page.tsx[m
+[36m@@ -37,7 +37,7 @@[m [mconst RAW_MEMO_MAX_LENGTH = 2000;[m
+ interface CurrentUser {[m
+     employeeCode: string;[m
+     employeeName: string;[m
+[31m-    positionCode: string | null;[m
+[32m+[m[32m    positionCode: string;[m
+     isAdmin: boolean;[m
+ }[m
+ [m
+[36m@@ -185,7 +185,7 @@[m [mfunction NewDealContent() {[m
+                     ...data.user,[m
+                     employeeCode: normalizeText(data.user.employeeCode),[m
+                     employeeName: normalizeText(data.user.employeeName),[m
+[31m-                    positionCode: data.user.positionCode ? normalizeText(data.user.positionCode) : null,[m
+[32m+[m[32m                    positionCode: normalizeText(data.user.positionCode),[m
+                     isAdmin: Boolean(data.user.isAdmin),[m
+                 };[m
+ [m

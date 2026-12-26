@@ -40,7 +40,7 @@ const VALID_RISK_LEVELS = ['高', '中', '低'] as const;
 interface CurrentUser {
     employeeCode: string;
     employeeName: string;
-    positionCode: string | null;
+    positionCode: string;
     isAdmin: boolean;
 }
 

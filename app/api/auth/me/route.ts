@@ -49,7 +49,7 @@ export async function GET() {
                 user: {
                     employeeCode,
                     employeeName,
-                    positionCode: positionCode || null,
+                    positionCode: positionCode,
                     isAdmin: Boolean(payload.isAdmin),
                 },
             },

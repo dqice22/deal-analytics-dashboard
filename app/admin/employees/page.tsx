@@ -409,8 +409,9 @@ export default function AdminEmployeesPage() {
 
             const enrichedEmployees: EmployeeRow[] = rawEmployees.map((emp) => ({
                 ...emp,
-                position_name: positionMap.get(emp.position_code) ?? '未設定',
+                position_name: positionMap.get(emp.position_code) ?? emp.position_code,
             }));
+
 
             setEmployees(enrichedEmployees);
             setDeletedEmployeeCodes(rawDeletedCodes);
@@ -1012,7 +1013,7 @@ export default function AdminEmployeesPage() {
 
                                         <td style={{ padding: '10px 12px' }}>
                                             {isEditing
-                                                ? positions.find((p) => p.position_code === editPositionCode)?.position_name ?? '未設定'
+                                                ? positions.find((p) => p.position_code === editPositionCode)?.position_name ?? editPositionCode
                                                 : emp.position_name}
                                         </td>
 

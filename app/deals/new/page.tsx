@@ -37,7 +37,7 @@ const RAW_MEMO_MAX_LENGTH = 2000;
 interface CurrentUser {
     employeeCode: string;
     employeeName: string;
-    positionCode: string | null;
+    positionCode: string;
     isAdmin: boolean;
 }
 
@@ -185,7 +185,7 @@ function NewDealContent() {
                     ...data.user,
                     employeeCode: normalizeText(data.user.employeeCode),
                     employeeName: normalizeText(data.user.employeeName),
-                    positionCode: data.user.positionCode ? normalizeText(data.user.positionCode) : null,
+                    positionCode: normalizeText(data.user.positionCode),
                     isAdmin: Boolean(data.user.isAdmin),
                 };
 
