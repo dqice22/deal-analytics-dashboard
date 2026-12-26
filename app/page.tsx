@@ -33,6 +33,8 @@ function getSupabaseClient(): SupabaseClient {
 
 const DELETED_EMPLOYEE_FILTER_VALUE = '__deleted__';
 
+type RiskCode = '1' | '2' | '3';
+
 interface CurrentUser {
     employeeCode: string;
     employeeName: string;
@@ -48,6 +50,12 @@ interface Company {
 interface DealPhase {
     phase_code: string;
     phase_name: string;
+    sort_no: number;
+}
+
+interface RiskLevelMaster {
+    risk_code: string;
+    risk_name: string;
     sort_no: number;
 }
 
@@ -70,28 +78,32 @@ interface DealListItem {
     phase_name: string;
     summary: string | null;
     next_action: string | null;
-    risk_level: string;
+    risk_code: string;
+    risk_name: string;
 }
 
 /**
- * DBやURLのリスク値（「1」「2」「3」「高い」「中」「低い」「高」「低」など）を「高」「中」「低」に正規化する関数。
+ * 入力値が有効な risk_code（'1' | '2' | '3'）かどうかを判定する型ガード関数。
  */
-function normalizeRiskLevel(rawRisk: unknown): string {
-    const value = typeof rawRisk === 'string' ? rawRisk.trim() : String(rawRisk ?? '').trim();
-
-    if (value === '高' || value === '高い' || value === '1') return '高';
-    if (value === '中' || value === '2') return '中';
-    if (value === '低' || value === '低い' || value === '3') return '低';
-
-    return value;
+function isRiskCode(value: string): value is RiskCode {
+    return value === '1' || value === '2' || value === '3';
 }
 
 /**
- * URLクエリのリスク指定値を検証し、「高」「中」「低」のいずれかであればそのまま返し、それ以外は空文字に正規化する関数。
+ * DBのリスク値をトリムして文字列化する関数。
  */
-function normalizeRiskParam(rawRisk: string | null): string {
-    const normalized = normalizeRiskLevel(rawRisk);
-    return normalized === '高' || normalized === '中' || normalized === '低' ? normalized : '';
+function normalizeRiskCode(rawRisk: unknown): string {
+    if (typeof rawRisk === 'string') return rawRisk.trim();
+    if (rawRisk === null || rawRisk === undefined) return '';
+    return String(rawRisk).trim();
+}
+
+/**
+ * URLクエリの risk パラメータを検証し、有効な risk_code（'1' | '2' | '3'）のみ返す関数。
+ */
+function normalizeRiskQueryParam(rawRisk: string | null): RiskCode | '' {
+    const code = normalizeRiskCode(rawRisk);
+    return isRiskCode(code) ? code : '';
 }
 
 /**
@@ -101,7 +113,7 @@ function DashboardContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
 
-    const initialRiskFromQuery = normalizeRiskParam(searchParams.get('risk'));
+    const initialRiskFromQuery = normalizeRiskQueryParam(searchParams.get('risk'));
     const initialPhaseFromQuery = searchParams.get('phase')?.trim() ?? '';
     const initialEmployeeFromQuery = searchParams.get('employee')?.trim() ?? '';
 
@@ -110,6 +122,7 @@ function DashboardContent() {
 
     const [companies, setCompanies] = useState<Company[]>([]);
     const [phases, setPhases] = useState<DealPhase[]>([]);
+    const [riskLevels, setRiskLevels] = useState<RiskLevelMaster[]>([]);
     const [employees, setEmployees] = useState<Employee[]>([]);
     const [deals, setDeals] = useState<DealListItem[]>([]);
     const [loading, setLoading] = useState(true);
@@ -117,7 +130,7 @@ function DashboardContent() {
 
     const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
     const [selectedPhaseCode, setSelectedPhaseCode] = useState<string>(initialPhaseFromQuery);
-    const [selectedRiskLevel, setSelectedRiskLevel] = useState<string>(initialRiskFromQuery);
+    const [selectedRiskCode, setSelectedRiskCode] = useState<string>(initialRiskFromQuery);
     const [selectedEmployeeCode, setSelectedEmployeeCode] = useState<string>(initialEmployeeFromQuery);
     const [dateFrom, setDateFrom] = useState<string>('');
     const [dateTo, setDateTo] = useState<string>('');
@@ -165,7 +178,7 @@ function DashboardContent() {
     }, [router]);
 
     /**
-     * 企業・フェーズ・社員マスタおよび未削除の商談一覧をSupabaseから取得し、表示用データへ整形する関数。
+     * 企業・フェーズ・リスク・社員マスタおよび未削除の商談一覧をSupabaseから取得し、表示用データへ整形する関数。
      */
     const fetchDashboardData = useCallback(async () => {
         try {
@@ -174,11 +187,13 @@ function DashboardContent() {
             const [
                 { data: companiesData, error: companiesError },
                 { data: phasesData, error: phasesError },
+                { data: riskLevelsData, error: riskLevelsError },
                 { data: employeesData, error: employeesError },
                 { data: dealsData, error: dealsError },
             ] = await Promise.all([
                 supabase.from('companies').select('company_id, company_name').order('company_id'),
                 supabase.from('deal_phases').select('phase_code, phase_name, sort_no').order('sort_no'),
+                supabase.from('risk_levels').select('risk_code, risk_name, sort_no').order('sort_no'),
                 supabase
                     .from('employees')
                     .select('employee_code, employee_name, delete_flg')
@@ -195,6 +210,7 @@ function DashboardContent() {
 
             if (companiesError) console.error('companies取得エラー:', companiesError);
             if (phasesError) console.error('phases取得エラー:', phasesError);
+            if (riskLevelsError) console.error('risk_levels取得エラー:', riskLevelsError);
             if (employeesError) console.error('employees取得エラー:', employeesError);
 
             if (dealsError) {
@@ -205,7 +221,16 @@ function DashboardContent() {
             }
 
             const companyList: Company[] = companiesData ?? [];
-            const phaseList: DealPhase[] = phasesData ?? [];
+            const phaseList: DealPhase[] = (phasesData ?? []).map((p) => ({
+                phase_code: String(p.phase_code).trim(),
+                phase_name: String(p.phase_name).trim(),
+                sort_no: Number(p.sort_no),
+            }));
+            const riskLevelList: RiskLevelMaster[] = (riskLevelsData ?? []).map((r) => ({
+                risk_code: String(r.risk_code).trim(),
+                risk_name: String(r.risk_name).trim(),
+                sort_no: Number(r.sort_no),
+            }));
             const allEmployeeList: Employee[] = (employeesData ?? []).map((e) => ({
                 employee_code: String(e.employee_code).trim(),
                 employee_name: e.employee_name,
@@ -215,16 +240,19 @@ function DashboardContent() {
 
             setCompanies(companyList);
             setPhases(phaseList);
+            setRiskLevels(riskLevelList);
             setEmployees(activeEmployeeList);
             setErrorMsg('');
 
             const companyMap = new Map(companyList.map((c) => [c.company_id, c.company_name]));
-            const phaseMap = new Map(phaseList.map((p) => [String(p.phase_code).trim(), p.phase_name]));
+            const phaseMap = new Map(phaseList.map((p) => [p.phase_code, p.phase_name]));
+            const riskMap = new Map(riskLevelList.map((r) => [r.risk_code, r.risk_name]));
             const empMap = new Map(allEmployeeList.map((e) => [e.employee_code, e]));
 
             const enriched: DealListItem[] = (dealsData ?? []).map((d) => {
                 const companyId = Number(d.company_id);
                 const phaseCode = String(d.phase_code ?? '').trim();
+                const riskCode = normalizeRiskCode(d.risk_level);
                 const empCode = d.person_in_charge_employee_id
                     ? String(d.person_in_charge_employee_id).trim()
                     : null;
@@ -243,7 +271,8 @@ function DashboardContent() {
                     phase_name: phaseMap.get(phaseCode) ?? phaseCode,
                     summary: d.summary ?? null,
                     next_action: d.next_action ?? null,
-                    risk_level: normalizeRiskLevel(d.risk_level),
+                    risk_code: riskCode,
+                    risk_name: riskMap.get(riskCode) ?? riskCode,
                 };
             });
 
@@ -290,7 +319,7 @@ function DashboardContent() {
     const handleResetFilters = () => {
         setSelectedCompanyId('');
         setSelectedPhaseCode('');
-        setSelectedRiskLevel('');
+        setSelectedRiskCode('');
         setSelectedEmployeeCode('');
         setDateFrom('');
         setDateTo('');
@@ -307,7 +336,7 @@ function DashboardContent() {
         if (selectedPhaseCode && deal.phase_code !== selectedPhaseCode) {
             return false;
         }
-        if (selectedRiskLevel && deal.risk_level !== selectedRiskLevel) {
+        if (selectedRiskCode && deal.risk_code !== selectedRiskCode) {
             return false;
         }
         if (selectedEmployeeCode) {
@@ -340,7 +369,7 @@ function DashboardContent() {
     const hasActiveFilter =
         Boolean(selectedCompanyId) ||
         Boolean(selectedPhaseCode) ||
-        Boolean(selectedRiskLevel) ||
+        Boolean(selectedRiskCode) ||
         Boolean(selectedEmployeeCode) ||
         Boolean(dateFrom) ||
         Boolean(dateTo) ||
@@ -555,8 +584,8 @@ function DashboardContent() {
 
                     <select
                         aria-label="リスクで絞り込み"
-                        value={selectedRiskLevel}
-                        onChange={(e) => setSelectedRiskLevel(e.target.value)}
+                        value={selectedRiskCode}
+                        onChange={(e) => setSelectedRiskCode(e.target.value)}
                         style={{
                             width: '100%',
                             minWidth: 0,
@@ -569,9 +598,11 @@ function DashboardContent() {
                         }}
                     >
                         <option value="">すべてのリスク</option>
-                        <option value="高">リスク: 高</option>
-                        <option value="中">リスク: 中</option>
-                        <option value="低">リスク: 低</option>
+                        {riskLevels.map((r) => (
+                            <option key={r.risk_code} value={r.risk_code}>
+                                リスク: {r.risk_name}
+                            </option>
+                        ))}
                     </select>
                 </div>
 
@@ -709,21 +740,21 @@ function DashboardContent() {
                                             padding: '2px 8px',
                                             borderRadius: '4px',
                                             backgroundColor:
-                                                deal.risk_level === '高'
+                                                deal.risk_code === '1'
                                                     ? '#fee2e2'
-                                                    : deal.risk_level === '中'
+                                                    : deal.risk_code === '2'
                                                         ? '#fef3c7'
                                                         : '#dcfce7',
                                             color:
-                                                deal.risk_level === '高'
+                                                deal.risk_code === '1'
                                                     ? '#991b1b'
-                                                    : deal.risk_level === '中'
+                                                    : deal.risk_code === '2'
                                                         ? '#92400e'
                                                         : '#166534',
                                             fontWeight: 'bold',
                                         }}
                                     >
-                                        リスク: {deal.risk_level}
+                                        リスク: {deal.risk_name}
                                     </span>
                                 </div>
                             </div>

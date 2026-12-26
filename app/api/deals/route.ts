@@ -16,6 +16,19 @@ const NEXT_ACTION_MAX_LENGTH = 500;
 const PROMPT_SUMMARY_MAX_LENGTH = 300;
 const PROMPT_NEXT_ACTION_MAX_LENGTH = 150;
 
+const RISK_CODE_HIGH = '1';
+const RISK_CODE_MEDIUM = '2';
+const RISK_CODE_LOW = '3';
+
+type RiskLabel = '高' | '中' | '低';
+type RiskCode = typeof RISK_CODE_HIGH | typeof RISK_CODE_MEDIUM | typeof RISK_CODE_LOW;
+
+const RISK_LABEL_TO_CODE: Record<RiskLabel, RiskCode> = {
+    高: RISK_CODE_HIGH,
+    中: RISK_CODE_MEDIUM,
+    低: RISK_CODE_LOW,
+};
+
 let cachedAiClient: GoogleGenAI | null = null;
 
 /**
@@ -58,6 +71,16 @@ function normalizeCode(value: unknown): string {
  */
 function truncateText(text: string, maxLength: number): string {
     return text.length > maxLength ? text.slice(0, maxLength) : text;
+}
+
+/**
+ * AI判定のリスクラベル（「高」「中」「低」）を risk_levels マスタの risk_code（'1' / '2' / '3'）へ変換する関数。
+ */
+function toRiskCode(riskLabel: string): RiskCode {
+    if (riskLabel === '高' || riskLabel === '中' || riskLabel === '低') {
+        return RISK_LABEL_TO_CODE[riskLabel];
+    }
+    return RISK_CODE_MEDIUM;
 }
 
 /**
@@ -196,7 +219,7 @@ ${trimmedMemo}
 
         const responseText = aiResponse?.text ?? '';
 
-        let analysis: { summary: string; next_action: string; risk_level: string };
+        let analysis: { summary: string; next_action: string; risk_level: RiskLabel };
         try {
             const cleanText = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
             const parsed = JSON.parse(cleanText);
@@ -227,6 +250,8 @@ ${trimmedMemo}
             };
         }
 
+        const riskCode = toRiskCode(analysis.risk_level);
+
         // 2. Supabaseへのデータ保存（Service Role KeyでRLSを安全にバイパスして登録）
         const supabase = createClient(
             process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -244,7 +269,7 @@ ${trimmedMemo}
                 raw_memo: trimmedMemo,
                 summary: analysis.summary,
                 next_action: analysis.next_action,
-                risk_level: analysis.risk_level,
+                risk_level: riskCode,
                 delete_flg: false,
             },
         ]);

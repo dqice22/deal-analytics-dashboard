@@ -35,7 +35,6 @@ const DEAL_TITLE_MAX_LENGTH = 150;
 const RAW_MEMO_MAX_LENGTH = 2000;
 const SUMMARY_MAX_LENGTH = 1000;
 const NEXT_ACTION_MAX_LENGTH = 500;
-const VALID_RISK_LEVELS = ['高', '中', '低'] as const;
 
 interface CurrentUser {
     employeeCode: string;
@@ -47,6 +46,12 @@ interface CurrentUser {
 interface DealPhase {
     phase_code: string;
     phase_name: string;
+    sort_no: number;
+}
+
+interface RiskLevelMaster {
+    risk_code: string;
+    risk_name: string;
     sort_no: number;
 }
 
@@ -83,16 +88,12 @@ function normalizeText(value: unknown): string {
 }
 
 /**
- * DBのリスク値（「1」「2」「3」「高い」「中」「低い」「高」「低」など）を「高」「中」「低」に正規化する関数。
+ * DBのリスク値（risk_code）をトリムして文字列化する関数。
  */
-function normalizeRiskLevel(rawRisk: unknown): string {
-    const value = typeof rawRisk === 'string' ? rawRisk.trim() : String(rawRisk ?? '').trim();
-
-    if (value === '高' || value === '高い' || value === '1') return '高';
-    if (value === '中' || value === '2') return '中';
-    if (value === '低' || value === '低い' || value === '3') return '低';
-
-    return value;
+function normalizeRiskCode(rawRisk: unknown): string {
+    if (typeof rawRisk === 'string') return rawRisk.trim();
+    if (rawRisk === null || rawRisk === undefined) return '';
+    return String(rawRisk).trim();
 }
 
 /**
@@ -123,6 +124,7 @@ function DealDetailContent() {
 
     const [deal, setDeal] = useState<DealDetail | null>(null);
     const [phases, setPhases] = useState<DealPhase[]>([]);
+    const [riskLevels, setRiskLevels] = useState<RiskLevelMaster[]>([]);
     const [employees, setEmployees] = useState<Employee[]>([]);
     const [loading, setLoading] = useState(true);
     const [notFound, setNotFound] = useState(false);
@@ -241,7 +243,7 @@ function DealDetailContent() {
     }, [router]);
 
     /**
-     * 対象IDの商談詳細、顧客企業名、フェーズ・社員マスタをSupabaseから取得し、フォーム初期値へ反映する関数。
+     * 対象IDの商談詳細、顧客企業名、フェーズ・リスク・社員マスタをSupabaseから取得し、フォーム初期値へ反映する関数。
      */
     const loadDealDetail = useCallback(async () => {
         resetTransientStatus();
@@ -261,6 +263,7 @@ function DealDetailContent() {
             const [
                 { data: dealData, error: dealError },
                 { data: phasesData, error: phasesError },
+                { data: riskLevelsData, error: riskLevelsError },
                 { data: employeesData, error: employeesError },
             ] = await Promise.all([
                 supabase
@@ -270,6 +273,7 @@ function DealDetailContent() {
                     .eq('delete_flg', false)
                     .single(),
                 supabase.from('deal_phases').select('phase_code, phase_name, sort_no').order('sort_no'),
+                supabase.from('risk_levels').select('risk_code, risk_name, sort_no').order('sort_no'),
                 supabase
                     .from('employees')
                     .select('employee_code, employee_name, delete_flg')
@@ -283,6 +287,7 @@ function DealDetailContent() {
             }
 
             if (phasesError) console.error('phases fetch error:', phasesError);
+            if (riskLevelsError) console.error('risk_levels fetch error:', riskLevelsError);
             if (employeesError) console.error('employees fetch error:', employeesError);
 
             const companyId = Number(dealData.company_id);
@@ -303,6 +308,11 @@ function DealDetailContent() {
                 phase_code: normalizeText(p.phase_code),
                 phase_name: normalizeText(p.phase_name),
             }));
+            const riskLevelList: RiskLevelMaster[] = (riskLevelsData ?? []).map((r) => ({
+                risk_code: normalizeText(r.risk_code),
+                risk_name: normalizeText(r.risk_name),
+                sort_no: Number(r.sort_no),
+            }));
             const allEmployeeRows = (employeesData ?? []).map((e) => ({
                 employee_code: normalizeText(e.employee_code),
                 employee_name: normalizeText(e.employee_name),
@@ -316,7 +326,7 @@ function DealDetailContent() {
             const normalizedChargeId = normalizeText(dealData.person_in_charge_employee_id) || null;
             const normalizedEditorId = normalizeText(dealData.last_edited_employee_id) || null;
             const normalizedPhaseId = normalizeText(dealData.phase_code);
-            const normalizedRisk = normalizeRiskLevel(dealData.risk_level);
+            const normalizedRisk = normalizeRiskCode(dealData.risk_level);
 
             const enriched: DealDetail = {
                 ...dealData,
@@ -337,6 +347,7 @@ function DealDetailContent() {
             };
 
             setPhases(phaseList);
+            setRiskLevels(riskLevelList);
             setEmployees(activeEmployeeList);
             setDeal(enriched);
 
@@ -348,7 +359,7 @@ function DealDetailContent() {
 
             const resolvedRiskLevel =
                 enriched.risk_level &&
-                    (VALID_RISK_LEVELS as readonly string[]).includes(enriched.risk_level)
+                    riskLevelList.some((r) => r.risk_code === enriched.risk_level)
                     ? enriched.risk_level
                     : '';
 
@@ -431,7 +442,7 @@ function DealDetailContent() {
         }
         if (
             !trimmedRiskLevel ||
-            !(VALID_RISK_LEVELS as readonly string[]).includes(trimmedRiskLevel)
+            !riskLevels.some((r) => r.risk_code === trimmedRiskLevel)
         ) {
             setErrorMsg('リスクレベルを選択してください。');
             return;
@@ -820,9 +831,11 @@ function DealDetailContent() {
                             style={formControlStyle}
                         >
                             <option value="">選択</option>
-                            <option value="高">高</option>
-                            <option value="中">中</option>
-                            <option value="低">低</option>
+                            {riskLevels.map((r) => (
+                                <option key={r.risk_code} value={r.risk_code}>
+                                    {r.risk_name}
+                                </option>
+                            ))}
                         </select>
                     </div>
                 </div>

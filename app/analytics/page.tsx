@@ -30,6 +30,8 @@ function getSupabaseClient(): SupabaseClient {
     return cachedSupabaseClient;
 }
 
+type RiskCode = '1' | '2' | '3';
+
 interface CurrentUser {
     employeeCode: string;
     employeeName: string;
@@ -43,6 +45,12 @@ interface DealPhase {
     sort_no: number;
 }
 
+interface RiskLevelMaster {
+    risk_code: string;
+    risk_name: string;
+    sort_no: number;
+}
+
 interface Employee {
     employee_code: string;
     employee_name: string;
@@ -53,7 +61,7 @@ interface DealRecord {
     company_id: number;
     person_in_charge_employee_id: string | null;
     phase_code: string;
-    risk_level: string;
+    risk_code: string;
 }
 
 interface CountItem {
@@ -63,29 +71,25 @@ interface CountItem {
 }
 
 interface FilterQuery {
-    risk?: '高' | '中' | '低';
+    risk?: RiskCode;
     phase?: string;
     employee?: string;
 }
 
 /**
- * DBのリスク値（「1」「2」「3」「高い」「中」「低い」「高」「低」など）を「高」「中」「低」に正規化する関数。
+ * DBのリスク値をトリムして文字列化する関数。
  */
-function normalizeRiskLevel(rawRisk: unknown): string {
-    const value = typeof rawRisk === 'string' ? rawRisk.trim() : String(rawRisk ?? '').trim();
-
-    if (value === '高' || value === '高い' || value === '1') return '高';
-    if (value === '中' || value === '2') return '中';
-    if (value === '低' || value === '低い' || value === '3') return '低';
-
-    return value;
+function normalizeRiskCode(rawRisk: unknown): string {
+    if (typeof rawRisk === 'string') return rawRisk.trim();
+    if (rawRisk === null || rawRisk === undefined) return '';
+    return String(rawRisk).trim();
 }
 
 /**
- * 指定されたキーが絞り込み対象のリスクレベル（「高」「中」「低」）であるかを判定する型ガード関数。
+ * 指定されたキーが絞り込み対象の risk_code（'1' | '2' | '3'）であるかを判定する型ガード関数。
  */
-function isFilterableRiskLevel(key: string): key is '高' | '中' | '低' {
-    return key === '高' || key === '中' || key === '低';
+function isFilterableRiskCode(key: string): key is RiskCode {
+    return key === '1' || key === '2' || key === '3';
 }
 
 /**
@@ -149,7 +153,7 @@ export default function AnalyticsDashboardPage() {
     }, [router]);
 
     /**
-     * 有効な商談データとフェーズ・社員マスタをSupabaseから取得し、KPIおよびリスク・フェーズ・担当者別の集計データを生成する関数。
+     * 有効な商談データとフェーズ・リスク・社員マスタをSupabaseから取得し、KPIおよびリスク・フェーズ・担当者別の集計データを生成する関数。
      */
     const fetchAnalytics = useCallback(async () => {
         try {
@@ -158,6 +162,7 @@ export default function AnalyticsDashboardPage() {
             const [
                 { data: dealsData, error: dealsError },
                 { data: phasesData, error: phasesError },
+                { data: riskLevelsData, error: riskLevelsError },
                 { data: employeesData, error: employeesError },
             ] = await Promise.all([
                 supabase
@@ -165,10 +170,12 @@ export default function AnalyticsDashboardPage() {
                     .select('id, company_id, person_in_charge_employee_id, phase_code, risk_level')
                     .eq('delete_flg', false),
                 supabase.from('deal_phases').select('phase_code, phase_name, sort_no').order('sort_no'),
+                supabase.from('risk_levels').select('risk_code, risk_name, sort_no').order('sort_no'),
                 supabase.from('employees').select('employee_code, employee_name').eq('delete_flg', false),
             ]);
 
             if (phasesError) console.error('phases取得エラー:', phasesError);
+            if (riskLevelsError) console.error('risk_levels取得エラー:', riskLevelsError);
             if (employeesError) console.error('employees取得エラー:', employeesError);
 
             if (dealsError) {
@@ -184,12 +191,17 @@ export default function AnalyticsDashboardPage() {
                     ? String(d.person_in_charge_employee_id).trim()
                     : null,
                 phase_code: String(d.phase_code ?? '').trim(),
-                risk_level: normalizeRiskLevel(d.risk_level),
+                risk_code: normalizeRiskCode(d.risk_level),
             }));
             const phases: DealPhase[] = (phasesData ?? []).map((p) => ({
                 ...p,
                 phase_code: String(p.phase_code).trim(),
                 phase_name: String(p.phase_name).trim(),
+            }));
+            const riskLevels: RiskLevelMaster[] = (riskLevelsData ?? []).map((r) => ({
+                risk_code: String(r.risk_code).trim(),
+                risk_name: String(r.risk_name).trim(),
+                sort_no: Number(r.sort_no),
             }));
             const employees: Employee[] = (employeesData ?? []).map((e) => ({
                 employee_code: String(e.employee_code).trim(),
@@ -199,25 +211,25 @@ export default function AnalyticsDashboardPage() {
             setErrorMsg('');
             setTotalDeals(deals.length);
 
-            const highRisk = deals.filter((d) => d.risk_level === '高').length;
+            const highRisk = deals.filter((d) => d.risk_code === '1').length;
             setHighRiskDeals(highRisk);
 
             const uniqueCompanyIds = new Set(deals.map((d) => d.company_id));
             setActiveCompanies(uniqueCompanyIds.size);
 
-            // リスク別集計
-            const riskOrder = ['高', '中', '低'];
-            const riskMap = new Map<string, number>();
-            for (const r of riskOrder) {
-                riskMap.set(r, 0);
+            // リスク別集計（risk_levels マスタ基準）
+            const riskNameMap = new Map(riskLevels.map((r) => [r.risk_code, r.risk_name]));
+            const riskCountMap = new Map<string, number>();
+            for (const r of riskLevels) {
+                riskCountMap.set(r.risk_code, 0);
             }
             for (const d of deals) {
-                riskMap.set(d.risk_level, (riskMap.get(d.risk_level) ?? 0) + 1);
+                riskCountMap.set(d.risk_code, (riskCountMap.get(d.risk_code) ?? 0) + 1);
             }
             setRiskCounts(
-                Array.from(riskMap.entries()).map(([key, count]) => ({
+                Array.from(riskCountMap.entries()).map(([key, count]) => ({
                     key,
-                    label: `リスク: ${key}`,
+                    label: `リスク: ${riskNameMap.get(key) ?? key}`,
                     count,
                 }))
             );
@@ -563,18 +575,18 @@ export default function AnalyticsDashboardPage() {
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                                 {riskCounts.map((item) => {
                                     const barColor =
-                                        item.key === '高'
+                                        item.key === '1'
                                             ? '#dc2626'
-                                            : item.key === '中'
+                                            : item.key === '2'
                                                 ? '#d97706'
                                                 : '#16a34a';
-                                    const filterable = isFilterableRiskLevel(item.key);
+                                    const filterable = isFilterableRiskCode(item.key);
                                     return renderBreakdownRow(
                                         item,
                                         barColor,
                                         filterable,
                                         filterable
-                                            ? () => navigateToDashboard({ risk: item.key as '高' | '中' | '低' })
+                                            ? () => navigateToDashboard({ risk: item.key as RiskCode })
                                             : undefined
                                     );
                                 })}
